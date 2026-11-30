@@ -5555,6 +5555,7 @@ function renderEarnings() {
         return date >= start && date <= now;
     });
     const total = filtered.reduce((sum, order) => sum + getDeliveryFee(order), 0);
+    void loadRiderPeriodTotals();
     if (totalNode) totalNode.textContent = money(total);
     if (summaryNode) summaryNode.textContent = filtered.length + " completed " + (filtered.length === 1 ? "delivery" : "deliveries") + " in this period.";
     if (!list) return;
@@ -5577,6 +5578,19 @@ function renderEarnings() {
             escapeHtml(formattedDate) + '</small></div><strong>' +
             money(getDeliveryFee(order)) + '</strong></div>';
     }).join("");
+}
+
+async function loadRiderPeriodTotals(){
+    if(!supabaseClient || !currentRider?.id) return;
+    try{
+        const periods=[["today","riderDailyEarnings"],["7d","riderWeeklyEarnings"],["month","riderMonthlyEarnings"]];
+        const results=await Promise.all(periods.map(([period])=>supabaseClient.rpc("rider_earnings_summary",{p_period:period})));
+        results.forEach((result,index)=>{
+            if(result.error) throw result.error;
+            const node=document.getElementById(periods[index][1]);
+            if(node) node.textContent=money(Number(result.data?.earnings||0));
+        });
+    }catch(error){console.warn("Could not refresh rider earnings summaries:",error);}
 }
 
 /* ============================================================
