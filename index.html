@@ -2047,6 +2047,13 @@ button:active{transform:scale(.98);filter:brightness(.97)}
 /* Compact expandable rider profile settings */
 .profile-accordion{margin:10px 0;border:1px solid #dce6df;border-radius:16px;background:#fff;overflow:hidden;text-align:left}.profile-accordion>summary{list-style:none;display:flex;justify-content:space-between;align-items:center;padding:15px 16px;min-height:54px;font-size:14px;font-weight:800;cursor:pointer;touch-action:manipulation}.profile-accordion>summary::-webkit-details-marker{display:none}.profile-accordion>summary:after{content:'⌄';font-size:20px;color:#0a9b4e}.profile-accordion[open]>summary:after{content:'⌃'}.profile-accordion[open]>summary{border-bottom:1px solid #e8eee9;background:#f7fbf8}.profile-accordion>.support-card{margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:16px!important}
 </style>
+<style id="rider-period-earnings-cards">
+.rider-period-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:12px 0 20px}
+.rider-period-card{background:#fff;border:1px solid #dce8e0;border-radius:14px;padding:13px;min-width:0}
+.rider-period-card span{display:block;color:#6c7c72;font-size:11px;font-weight:700}
+.rider-period-card strong{display:block;color:#087a4a;font-size:16px;margin-top:7px;overflow-wrap:anywhere}
+@media(max-width:380px){.rider-period-grid{grid-template-columns:1fr}.rider-period-card strong{font-size:18px}}
+</style>
 </head>
 
 <body>
@@ -2385,6 +2392,11 @@ button:active{transform:scale(.98);filter:brightness(.97)}
         <section class="balance-card">
             <div class="balance-label">TOTAL EARNINGS</div>
             <div id="totalEarnings" class="balance">₦0</div>
+        </section>
+        <section class="rider-period-grid" aria-label="Earnings by period">
+          <article class="rider-period-card"><span>Today</span><strong id="riderDailyEarnings">₦0</strong></article>
+          <article class="rider-period-card"><span>Last 7 days</span><strong id="riderWeeklyEarnings">₦0</strong></article>
+          <article class="rider-period-card"><span>This month</span><strong id="riderMonthlyEarnings">₦0</strong></article>
         </section>
 
         <div class="section-title">Earnings history</div>
@@ -5516,6 +5528,7 @@ function renderEarnings() {
         const totalNode = document.getElementById("totalEarnings");
         const summaryNode = document.getElementById("earningsSummary");
         if (totalNode) totalNode.textContent = money(0);
+        ["riderDailyEarnings","riderWeeklyEarnings","riderMonthlyEarnings"].forEach(id=>{const node=document.getElementById(id);if(node)node.textContent=money(0);});
         if (summaryNode) summaryNode.textContent = "Earnings unlock after admin approval and activation.";
         if (list) list.innerHTML = '<div class="empty-order">Complete onboarding and wait for approval to view earnings.</div>';
         return;
@@ -5525,6 +5538,11 @@ function renderEarnings() {
     const period = document.getElementById("earningsPeriod")?.value || "all";
     const allOrders = Array.isArray(completedOrders) ? completedOrders : [];
     const now = new Date();
+    const dayStart=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+    const weekStart=new Date(dayStart);weekStart.setDate(weekStart.getDate()-6);
+    const monthStart=new Date(now.getFullYear(),now.getMonth(),1);
+    const periodTotal=from=>allOrders.filter(order=>{const d=new Date(order.delivered_at||order.updated_at||order.created_at||0);return !Number.isNaN(d.getTime())&&d>=from&&d<=now;}).reduce((sum,order)=>sum+getDeliveryFee(order),0);
+    [["riderDailyEarnings",dayStart],["riderWeeklyEarnings",weekStart],["riderMonthlyEarnings",monthStart]].forEach(([id,from])=>{const node=document.getElementById(id);if(node)node.textContent=money(periodTotal(from));});
     const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     if (period === "7") start.setDate(start.getDate() - 6);
     if (period === "30") start.setDate(start.getDate() - 29);
