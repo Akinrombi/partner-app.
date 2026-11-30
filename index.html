@@ -120,6 +120,12 @@ button{
     font-size:14px;
 }
 
+.google-auth-divider{display:flex;align-items:center;gap:12px;margin:17px 0;color:#8b9690;font-size:11px;font-weight:800;letter-spacing:1px}
+.google-auth-divider:before,.google-auth-divider:after{content:"";height:1px;flex:1;background:#e3e9e5}
+.google-auth-btn{width:100%;min-height:52px;display:flex;align-items:center;justify-content:center;gap:11px;padding:10px 14px;border:1px solid #dce4df;border-radius:13px;background:#fff;color:#202a24;font-size:15px;font-weight:800;box-shadow:0 2px 7px rgba(0,0,0,.04)}
+.google-auth-btn:active{transform:scale(.985)}
+.google-auth-btn:disabled{opacity:.6;cursor:wait}
+
 /* APP */
 
 .app{
@@ -2084,6 +2090,11 @@ button:active{transform:scale(.98);filter:brightness(.97)}
         <input id="emailInput" type="email" autocomplete="email" placeholder="Email address">
         <input id="passwordInput" type="password" autocomplete="current-password" minlength="8" placeholder="Password (at least 8 characters)">
         <button id="authSubmitBtn" class="primary-btn" onclick="loginRider()">LOGIN</button>
+        <div class="google-auth-divider" aria-hidden="true"><span>OR</span></div>
+        <button id="googleSignInBtn" class="google-auth-btn" type="button" onclick="signInRiderWithGoogle()">
+          <svg aria-hidden="true" viewBox="0 0 48 48" width="20" height="20"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.9 6.1-15z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.1c-1.8 1.2-4.1 2-6.9 2-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20 20 0 0 0 24 44z"/><path fill="#FBBC05" d="M12.6 27.6a12 12 0 0 1 0-7.2v-5.3H5.8a20 20 0 0 0 0 17.8z"/><path fill="#EA4335" d="M24 12c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 6 29.5 4 24 4A20 20 0 0 0 5.8 15.1l6.8 5.3C14.2 15.6 18.7 12 24 12z"/></svg>
+          <span>Continue with Google</span>
+        </button>
         <button id="forgotPasswordBtn" class="text-btn" type="button" onclick="openWhatsAppPasswordReset()">Forgot password? Reset with WhatsApp</button>
         <section id="whatsAppResetPanel" class="support-card hidden" style="text-align:left">
           <h3>Reset with WhatsApp</h3>
@@ -3045,6 +3056,36 @@ async function loginRider() {
 
     }
 
+}
+
+
+async function signInRiderWithGoogle() {
+    const errorBox = document.getElementById("loginError");
+    const button = document.getElementById("googleSignInBtn");
+    errorBox.textContent = "";
+    if (!supabaseClient) {
+        errorBox.textContent = "Login is still loading. Please try again in a moment.";
+        return;
+    }
+    try {
+        unlockAudio();
+        button.disabled = true;
+        button.querySelector("span").textContent = "Connecting to Google…";
+        const redirectTo = window.location.origin + window.location.pathname;
+        const { error } = await supabaseClient.auth.signInWithOAuth({
+            provider: "google",
+            options: {
+                redirectTo,
+                queryParams: { prompt: "select_account" }
+            }
+        });
+        if (error) throw error;
+    } catch (error) {
+        console.error("Google rider sign-in failed:", error);
+        errorBox.textContent = error.message || "Google sign-in could not start. Please try again.";
+        button.disabled = false;
+        button.querySelector("span").textContent = "Continue with Google";
+    }
 }
 
 
