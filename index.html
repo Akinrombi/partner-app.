@@ -6312,5 +6312,12 @@ async function switchPartnerMode(mode){
  }catch(e){status.textContent="Could not open Driver mode: "+e.message;}
 }
 </script>
+<script>
+if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(error => console.warn('ZENZORA partner offline shell unavailable:', error));
+  });
+}
+</script>
 </body>
 </html>
