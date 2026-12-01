@@ -3070,7 +3070,7 @@ async function loadRider() {
         const { data: profile, error: profileError } = await supabaseClient
             .from("profiles").select("name, phone, role").eq("id", currentUser.id).maybeSingle();
         if (profileError) throw profileError;
-        if (profile && profile.role !== "rider") throw new Error("This account is not registered as a rider.");
+        if (profile && !["rider","driver","partner"].includes(String(profile.role||"").toLowerCase())) throw new Error("This account is not registered as a ZENZORA partner.");
 
         currentRider = {
             ...data,
@@ -3370,6 +3370,7 @@ async function submitRiderApplication() {
 ============================================================ */
 
 async function enterApp() {
+    addPartnerModeSwitch();
 
     document
         .getElementById("loginPage")
@@ -6274,5 +6275,41 @@ html[data-theme="dark"] .leaflet-control a{color:var(--zz-text)!important}
 })();
 </script>
   <link rel="stylesheet" href="./partner-ui-refresh.css?v=20261116">
+
+<style id="partner-mode-style">
+#partnerModeSwitch{display:flex;gap:8px;margin:12px 0;padding:6px;background:#f0f3f1;border-radius:14px}
+#partnerModeSwitch button{flex:1;padding:12px;border:1px solid #dfe7e1;border-radius:10px;background:white;color:#26352b;font-weight:800}
+#partnerModeSwitch button.active{background:#16834a;color:white}
+#driverModePanel{display:none;position:fixed;inset:0;z-index:9990;background:#f7f8fa;overflow:auto;padding:24px 16px}
+.driver-mode-card{max-width:640px;margin:24px auto;background:white;border:1px solid #e5e9e7;border-radius:20px;padding:22px}
+.driver-trip{padding:14px;border:1px solid #e5e9e7;border-radius:12px;margin:10px 0;background:white}
+</style>
+<section id="driverModePanel"><div class="driver-mode-card"><button type="button" onclick="switchPartnerMode('rider')">← Back to Rider mode</button><h2>🚗 ZENZORA Driver mode</h2><p id="driverModeStatus">Checking car-driver approval…</p><div id="driverTripsList"></div></div></section>
+<script>
+function addPartnerModeSwitch(){
+ const app=document.getElementById("app");if(!app||document.getElementById("partnerModeSwitch"))return;
+ const header=app.querySelector(".header");if(!header)return;
+ const box=document.createElement("div");box.id="partnerModeSwitch";
+ box.innerHTML="<button type='button' class='active' onclick=\"switchPartnerMode('rider')\">🛵 Rider</button><button type='button' onclick=\"switchPartnerMode('driver')\">🚗 Driver</button>";
+ header.insertAdjacentElement("afterend",box);
+}
+async function switchPartnerMode(mode){
+ const panel=document.getElementById("driverModePanel"),app=document.getElementById("app");
+ if(mode==="rider"){panel.style.display="none";app.classList.remove("hidden");return;}
+ if(!currentUser||!currentRider){alert("Please sign in first.");return;}
+ app.classList.add("hidden");panel.style.display="block";
+ const status=document.getElementById("driverModeStatus"),list=document.getElementById("driverTripsList");status.textContent="Checking your driver application…";list.innerHTML="";
+ try{
+  const result=await supabaseClient.from("rider_ride_hailing_applications").select("approval_status,review_note,vehicle_make,vehicle_model,plate_number").eq("user_id",currentUser.id).order("created_at",{ascending:false}).limit(1).maybeSingle();
+  if(result.error)throw result.error;const a=result.data;
+  if(!a){status.textContent="Use this same account to apply as a car driver. Submit your car details and documents for admin approval. Driver work stays locked until approved.";return;}
+  if(a.approval_status!=="approved"){status.textContent="Driver application: "+(a.approval_status||"pending")+". "+(a.review_note||"Admin approval is required before accepting passenger trips.");return;}
+  status.textContent="Approved driver · "+[a.vehicle_make,a.vehicle_model,a.plate_number].filter(Boolean).join(" · ");
+  const trips=await supabaseClient.from("ride_requests").select("id,pickup_address,destination_address,status,estimated_fare,passenger_count").eq("driver_user_id",currentUser.id).order("created_at",{ascending:false}).limit(30);
+  if(trips.error)throw trips.error;
+  list.innerHTML=trips.data?.length?trips.data.map(t=>"<article class='driver-trip'><strong>₦"+Number(t.estimated_fare||0).toLocaleString("en-NG")+" · "+(t.status||"")+"</strong><p>Pickup: "+(t.pickup_address||"—")+"</p><p>Destination: "+(t.destination_address||"—")+"</p></article>").join(""):"<p>No passenger trips assigned yet.</p>";
+ }catch(e){status.textContent="Could not open Driver mode: "+e.message;}
+}
+</script>
 </body>
 </html>
