@@ -1,16 +1,20 @@
 {
-  "name": "Zenzora Rider",
-  "short_name": "Zenzora Rider",
-  "description": "Zenzora rider delivery partner app",
+  "id": "./",
+  "name": "ZENZORA Rider & Driver",
+  "short_name": "ZENZORA Partner",
+  "description": "Manage ZENZORA delivery and passenger ride jobs.",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
+  "orientation": "portrait-primary",
   "background_color": "#050807",
   "theme_color": "#00BFA5",
+  "categories": ["travel", "business"],
   "icons": [
     {
       "src": "./file_00000000715c8243898b56fd2a81f2d7.png",
       "sizes": "any",
-      "type": "image/svg+xml",
+      "type": "image/png",
       "purpose": "any maskable"
     }
   ]
