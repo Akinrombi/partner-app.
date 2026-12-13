@@ -5083,9 +5083,9 @@ function updateStatusScreen(status) {
     const next = getNextStatus(status);
 
     if (["arrived_at_vendor", "arrived_pickup"].includes(String(status || "").toLowerCase())) {
-        button.style.display = "none";
-        button.disabled = true;
-        button.textContent = "WAITING FOR VENDOR TO VERIFY PICKUP";
+        button.style.display = "block";
+        button.disabled = false;
+        button.textContent = "VERIFY VENDOR PICKUP CODE";
     } else if (!next) {
         button.style.display = "none";
     } else {
