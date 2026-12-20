@@ -2298,9 +2298,10 @@ button:active{transform:scale(.98);filter:brightness(.97)}
                     <div class="info-label">1 · PICK UP FROM VENDOR</div>
                     <div id="pickupAddress" class="info-value">---</div>
                     <div id="pickupCodePanel" style="display:none;margin:10px 0;padding:12px;border:1px solid #bce8cd;background:#effbf3;border-radius:12px;">
-                        <div style="font-size:11px;font-weight:800;letter-spacing:.6px;color:#08783e;">🔐 VENDOR PICKUP CODE</div>
-                        <div id="pickupCodeValue" style="font-size:25px;font-weight:900;letter-spacing:5px;color:#123d28;margin-top:5px;">------</div>
-                        <div id="pickupCodeHelp" style="font-size:11px;color:#52645a;margin-top:4px;">Show this code to the vendor to confirm the pickup.</div>
+                        <div style="font-size:11px;font-weight:800;letter-spacing:.6px;color:#08783e;">🔐 VENDOR PICKUP HANDOVER</div>
+                        <div id="pickupCodeHelp" style="font-size:11px;color:#52645a;margin-top:5px;line-height:1.5;">When you reach the store, ask the vendor for the 6-digit handover code.</div>
+                        <input id="vendorPickupCodeInput" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Enter code from vendor" style="display:block;width:100%;height:48px;margin-top:9px;padding:0 12px;border:1px solid #b7d8c3;border-radius:10px;background:#fff;font-size:20px;font-weight:900;letter-spacing:6px;text-align:center;">
+                        <div id="vendorPickupCodeFeedback" style="font-size:11px;color:#52645a;margin-top:6px;">The order will move to Picked Up only after the code is verified.</div>
                     </div>
                     <button id="pickupNavBtn"
                             class="nav-action-btn"
@@ -4521,7 +4522,7 @@ async function scanForNewOrders(initialScan = false) {
             error
         } = await supabaseClient
             .from("orders")
-            .select("id,order_number,vendor_id,rider_id,customer_name,customer_phone,delivery_address,items,total,delivery_fee,status,created_at,preparing_at,ready_at,accepted_at,arrived_vendor_at,picked_up_at,arrived_customer_at,delivered_at,cancelled_at,notes,est_prep_mins,cancel_reason,source,wa_pending,commission_rate,commission_amount,vendor_net,payment_status,payment_reference,payment_paid_at,customer_id,updated_at")
+            .select("id,order_number,vendor_id,rider_id,customer_name,customer_phone,delivery_address,items,total,delivery_fee,status,created_at,preparing_at,ready_at,accepted_at,arrived_vendor_at,picked_up_at,arrived_customer_at,delivered_at,cancelled_at,notes,est_prep_mins,cancel_reason,source,wa_pending,commission_rate,commission_amount,vendor_net,payment_status,customer_payment_method,payment_reference,payment_paid_at,customer_id,updated_at")
             .or("rider_id.eq." + currentRider.id + ",and(rider_id.is.null,status.in.(ready_for_rider,ready_for_pickup))")
             .in("status", ["ready_for_rider", "ready_for_pickup", "accepted", "rider_accepted", "arrived_at_vendor", "arrived_pickup", "picked_up", "on_the_way", "arrived_at_customer"])
             .order("created_at", {
@@ -4987,7 +4988,7 @@ async function acceptCurrentOrder() {
         if (error) throw error;
         const result = Array.isArray(data) ? data[0] : data;
         if (!result?.success) throw new Error(result?.message || "This delivery is no longer available.");
-        const { data: acceptedOrder, error: orderError } = await supabaseClient.from("orders").select("id,order_number,vendor_id,rider_id,customer_name,customer_phone,delivery_address,items,total,delivery_fee,status,created_at,preparing_at,ready_at,accepted_at,arrived_vendor_at,picked_up_at,arrived_customer_at,delivered_at,cancelled_at,notes,est_prep_mins,cancel_reason,source,wa_pending,commission_rate,commission_amount,vendor_net,payment_status,payment_reference,payment_paid_at,customer_id,updated_at").eq("id", currentOrder.id).single();
+        const { data: acceptedOrder, error: orderError } = await supabaseClient.from("orders").select("id,order_number,vendor_id,rider_id,customer_name,customer_phone,delivery_address,items,total,delivery_fee,status,created_at,preparing_at,ready_at,accepted_at,arrived_vendor_at,picked_up_at,arrived_customer_at,delivered_at,cancelled_at,notes,est_prep_mins,cancel_reason,source,wa_pending,commission_rate,commission_amount,vendor_net,payment_status,customer_payment_method,payment_reference,payment_paid_at,customer_id,updated_at").eq("id", currentOrder.id).single();
         if (orderError) throw orderError;
         currentOrder = acceptedOrder;
         showAccepted(acceptedOrder);
@@ -5082,9 +5083,9 @@ function updateStatusScreen(status) {
     const next = getNextStatus(status);
 
     if (["arrived_at_vendor", "arrived_pickup"].includes(String(status || "").toLowerCase())) {
-        button.style.display = "none";
-        button.disabled = true;
-        button.textContent = "WAITING FOR VENDOR TO VERIFY PICKUP";
+        button.style.display = "block";
+        button.disabled = false;
+        button.textContent = "VERIFY VENDOR PICKUP CODE";
     } else if (!next) {
         button.style.display = "none";
     } else {
@@ -5107,60 +5108,34 @@ function updateStatusScreen(status) {
 
 function updatePickupCodePanel(status) {
     const panel = document.getElementById("pickupCodePanel");
-    const valueNode = document.getElementById("pickupCodeValue");
+    const input = document.getElementById("vendorPickupCodeInput");
     const helpNode = document.getElementById("pickupCodeHelp");
+    const feedback = document.getElementById("vendorPickupCodeFeedback");
     const pickupStatuses = ["accepted", "rider_accepted", "arrived_at_vendor", "arrived_pickup"];
     const canShow = !!currentOrder?.id &&
         !!currentRider?.id &&
         currentRider.id !== "demo-rider" &&
         currentOrder.rider_id === currentRider.id &&
         pickupStatuses.includes(String(status || "").toLowerCase());
-
-    if (!panel || !valueNode) return;
+    if (!panel || !input) return;
     if (!canShow) {
         panel.style.display = "none";
-        valueNode.textContent = "------";
-        if (helpNode) helpNode.textContent = "Show this code to the vendor to confirm the pickup.";
-        pickupCodeLoadedOrderId = null;
-        pickupCodeLoadingOrderId = null;
+        input.value = "";
+        input.disabled = true;
+        if (helpNode) helpNode.textContent = "When you reach the store, ask the vendor for the 6-digit handover code.";
+        if (feedback) feedback.textContent = "The order will move to Picked Up only after the code is verified.";
         return;
     }
-
     panel.style.display = "block";
-    if (pickupCodeLoadedOrderId === currentOrder.id) return;
-    if (pickupCodeLoadingOrderId === currentOrder.id) return;
-
-    valueNode.textContent = "······";
-    if (helpNode) helpNode.textContent = "Loading your secure pickup code…";
-    loadAssignedPickupCode(currentOrder.id);
-}
-
-async function loadAssignedPickupCode(orderId) {
-    if (!supabaseClient || !orderId || !currentRider?.id || currentRider.id === "demo-rider") return;
-    pickupCodeLoadingOrderId = orderId;
-    try {
-        const { data, error } = await supabaseClient.rpc("get_my_order_pickup_code", {
-            p_order_id: orderId
-        });
-        if (error) throw error;
-        if (currentOrder?.id !== orderId || currentOrder?.rider_id !== currentRider?.id) return;
-        const code = String(data || "").trim();
-        if (!/^[0-9]{6}$/.test(code)) throw new Error("Invalid pickup code returned");
-        const valueNode = document.getElementById("pickupCodeValue");
-        const helpNode = document.getElementById("pickupCodeHelp");
-        if (valueNode) valueNode.textContent = code;
-        if (helpNode) helpNode.textContent = "Show this code to the vendor to confirm the pickup.";
-        pickupCodeLoadedOrderId = orderId;
-    } catch (error) {
-        console.warn("Could not load vendor pickup code:", error?.message || error);
-        if (currentOrder?.id === orderId) {
-            const valueNode = document.getElementById("pickupCodeValue");
-            const helpNode = document.getElementById("pickupCodeHelp");
-            if (valueNode) valueNode.textContent = "------";
-            if (helpNode) helpNode.textContent = "Pickup code unavailable. Refresh the delivery or contact support.";
-        }
-    } finally {
-        if (pickupCodeLoadingOrderId === orderId) pickupCodeLoadingOrderId = null;
+    const arrived = ["arrived_at_vendor", "arrived_pickup"].includes(String(status || "").toLowerCase());
+    input.disabled = !arrived;
+    if (!arrived) {
+        input.value = "";
+        if (helpNode) helpNode.textContent = "Go to the vendor pickup point. Once you arrive, ask the vendor to give you the 6-digit handover code.";
+        if (feedback) feedback.textContent = "The code field unlocks after you mark that you have arrived.";
+    } else {
+        if (helpNode) helpNode.textContent = "Ask the vendor for their 6-digit code and enter it below to confirm collection.";
+        if (feedback) feedback.textContent = "Do not collect the order until the code is accepted.";
     }
 }
 
@@ -5212,66 +5187,91 @@ async function resendCustomerDeliveryCode() {
 
 async function advanceStatus() {
     if (!currentOrder) return;
-
     const nextStatus = getNextStatus(currentOrder.status);
     if (!nextStatus) return;
-
     const button = document.getElementById("statusBtn");
     button.disabled = true;
     button.textContent = "UPDATING...";
-
     try {
         if (currentRider?.id === "demo-rider") {
             currentOrder.status = nextStatus;
-
             updateStatusScreen(nextStatus);
+            if (nextStatus === "delivered") await deliveryCompleted();
+            button.disabled = false;
+            return;
+        }
 
-            if (nextStatus === "delivered") {
-                await deliveryCompleted();
+        if (nextStatus === "picked_up") {
+            const codeInput = document.getElementById("vendorPickupCodeInput");
+            const handoverCode = String(codeInput?.value || "").trim();
+            if (!/^[0-9]{6}$/.test(handoverCode)) {
+                throw new Error("Enter the 6-digit pickup code the vendor gave you.");
             }
-
+            const { data: pickupResult, error: pickupError } = await supabaseClient.rpc("rider_confirm_vendor_handover", {
+                p_order_id: currentOrder.id,
+                p_code: handoverCode
+            });
+            if (pickupError) throw pickupError;
+            if (!pickupResult?.success) throw new Error(pickupResult?.message || "Pickup code could not be verified.");
+            const { data: updated, error: refreshError } = await supabaseClient
+                .from("orders")
+                .select("id,order_number,vendor_id,rider_id,customer_name,customer_phone,delivery_address,items,total,delivery_fee,status,created_at,preparing_at,ready_at,accepted_at,arrived_vendor_at,picked_up_at,arrived_customer_at,delivered_at,cancelled_at,notes,est_prep_mins,cancel_reason,source,wa_pending,commission_rate,commission_amount,vendor_net,payment_status,customer_payment_method,payment_reference,payment_paid_at,customer_id,updated_at")
+                .eq("id", currentOrder.id).single();
+            if (refreshError) throw refreshError;
+            currentOrder = updated;
+            if (codeInput) codeInput.value = "";
+            updateStatusScreen(updated.status);
+            showToast("Vendor code verified. Order collected. You can now deliver to the customer.");
             button.disabled = false;
             return;
         }
 
         let verificationCode = null;
-        if (nextStatus === "picked_up") {
-            verificationCode = prompt("Enter the pickup code provided by the restaurant:");
-        } else if (nextStatus === "delivered") {
+        if (nextStatus === "delivered") {
             verificationCode = prompt("Enter the 4-digit delivery code provided by the customer:");
-            if (verificationCode === null) {
-                throw new Error("Delivery confirmation cancelled.");
-            }
+            if (verificationCode === null) throw new Error("Delivery confirmation cancelled.");
             verificationCode = verificationCode.trim();
             if (!/^[0-9]{4}$/.test(verificationCode)) {
                 throw new Error("The customer delivery code must be exactly 4 digits. Please check with the customer and try again.");
             }
         }
-        if (nextStatus === "picked_up" && !verificationCode) {
-            throw new Error("Pickup verification code is required for this step.");
+        let data, error;
+        if (nextStatus === "delivered") {
+            const isCod = currentOrder.customer_payment_method === "pay_on_delivery" && currentOrder.payment_status !== "paid";
+            if (isCod && !window.confirm("Have you collected the full cash amount from the customer? Confirm only after receiving the cash.")) {
+                throw new Error("Confirm cash collection before completing this COD delivery.");
+            }
+            const response = await supabaseClient.rpc("rider_complete_delivery_with_payment", {
+                p_order_id: currentOrder.id,
+                p_verification_code: verificationCode,
+                p_cash_collected: isCod
+            });
+            data = response.data;
+            error = response.error;
+        } else {
+            const response = await supabaseClient.rpc("update_order_status", {
+                p_order_id: currentOrder.id,
+                p_new_status: nextStatus,
+                p_verification_code: verificationCode
+            });
+            data = response.data;
+            error = response.error;
         }
-        const { data, error } = await supabaseClient.rpc("update_order_status", {
-            p_order_id: currentOrder.id,
-            p_new_status: nextStatus,
-            p_verification_code: verificationCode
-        });
         if (error) throw error;
         const result = Array.isArray(data) ? data[0] : data;
         if (!result?.success) throw new Error(result?.message || "Unable to update delivery.");
-        const { data: updated, error: refreshError } = await supabaseClient.from("orders").select("id,order_number,vendor_id,rider_id,customer_name,customer_phone,delivery_address,items,total,delivery_fee,status,created_at,preparing_at,ready_at,accepted_at,arrived_vendor_at,picked_up_at,arrived_customer_at,delivered_at,cancelled_at,notes,est_prep_mins,cancel_reason,source,wa_pending,commission_rate,commission_amount,vendor_net,payment_status,payment_reference,payment_paid_at,customer_id,updated_at").eq("id", currentOrder.id).single();
+        const { data: updated, error: refreshError } = await supabaseClient.from("orders")
+            .select("id,order_number,vendor_id,rider_id,customer_name,customer_phone,delivery_address,items,total,delivery_fee,status,created_at,preparing_at,ready_at,accepted_at,arrived_vendor_at,picked_up_at,arrived_customer_at,delivered_at,cancelled_at,notes,est_prep_mins,cancel_reason,source,wa_pending,commission_rate,commission_amount,vendor_net,payment_status,customer_payment_method,payment_reference,payment_paid_at,customer_id,updated_at")
+            .eq("id", currentOrder.id).single();
         if (refreshError) throw refreshError;
         currentOrder = updated;
         updateStatusScreen(updated.status);
         if (updated.status === "delivered") await deliveryCompleted();
-
         button.disabled = false;
-
     } catch (error) {
         console.error(error);
-
         button.disabled = false;
         button.textContent = getStatusButtonText(currentOrder.status);
-
         showToast(error.message || "Status update failed.");
     }
 }
@@ -5286,7 +5286,7 @@ setInterval(async () => {
     try {
         const { data, error } = await supabaseClient
             .from("orders")
-            .select("id,order_number,vendor_id,rider_id,customer_name,customer_phone,delivery_address,items,total,delivery_fee,status,created_at,preparing_at,ready_at,accepted_at,arrived_vendor_at,picked_up_at,arrived_customer_at,delivered_at,cancelled_at,notes,est_prep_mins,cancel_reason,source,wa_pending,commission_rate,commission_amount,vendor_net,payment_status,payment_reference,payment_paid_at,customer_id,updated_at")
+            .select("id,order_number,vendor_id,rider_id,customer_name,customer_phone,delivery_address,items,total,delivery_fee,status,created_at,preparing_at,ready_at,accepted_at,arrived_vendor_at,picked_up_at,arrived_customer_at,delivered_at,cancelled_at,notes,est_prep_mins,cancel_reason,source,wa_pending,commission_rate,commission_amount,vendor_net,payment_status,customer_payment_method,payment_reference,payment_paid_at,customer_id,updated_at")
             .eq("id", currentOrder.id)
             .eq("rider_id", currentRider.id)
             .maybeSingle();
@@ -5421,7 +5421,7 @@ async function refreshStats() {
     try {
         const { data, error } = await supabaseClient
             .from("orders")
-            .select("id,order_number,vendor_id,rider_id,customer_name,customer_phone,delivery_address,items,total,delivery_fee,status,created_at,preparing_at,ready_at,accepted_at,arrived_vendor_at,picked_up_at,arrived_customer_at,delivered_at,cancelled_at,notes,est_prep_mins,cancel_reason,source,wa_pending,commission_rate,commission_amount,vendor_net,payment_status,payment_reference,payment_paid_at,customer_id,updated_at")
+            .select("id,order_number,vendor_id,rider_id,customer_name,customer_phone,delivery_address,items,total,delivery_fee,status,created_at,preparing_at,ready_at,accepted_at,arrived_vendor_at,picked_up_at,arrived_customer_at,delivered_at,cancelled_at,notes,est_prep_mins,cancel_reason,source,wa_pending,commission_rate,commission_amount,vendor_net,payment_status,customer_payment_method,payment_reference,payment_paid_at,customer_id,updated_at")
             .eq("rider_id", currentRider.id);
 
         if (error) throw error;
@@ -5511,7 +5511,7 @@ async function loadCompletedOrders() {
     try {
         const { data, error } = await supabaseClient
             .from("orders")
-            .select("id,order_number,vendor_id,rider_id,customer_name,customer_phone,delivery_address,items,total,delivery_fee,status,created_at,preparing_at,ready_at,accepted_at,arrived_vendor_at,picked_up_at,arrived_customer_at,delivered_at,cancelled_at,notes,est_prep_mins,cancel_reason,source,wa_pending,commission_rate,commission_amount,vendor_net,payment_status,payment_reference,payment_paid_at,customer_id,updated_at")
+            .select("id,order_number,vendor_id,rider_id,customer_name,customer_phone,delivery_address,items,total,delivery_fee,status,created_at,preparing_at,ready_at,accepted_at,arrived_vendor_at,picked_up_at,arrived_customer_at,delivered_at,cancelled_at,notes,est_prep_mins,cancel_reason,source,wa_pending,commission_rate,commission_amount,vendor_net,payment_status,customer_payment_method,payment_reference,payment_paid_at,customer_id,updated_at")
             .eq("rider_id", currentRider.id)
             .eq("status", "delivered")
             .order("delivered_at", { ascending: false })
