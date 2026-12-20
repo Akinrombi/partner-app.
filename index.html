@@ -5207,7 +5207,7 @@ async function advanceStatus() {
             if (!/^[0-9]{6}$/.test(handoverCode)) {
                 throw new Error("Enter the 6-digit pickup code the vendor gave you.");
             }
-            const { data: pickupResult, error: pickupError } = await supabaseClient.rpc("rider_verify_vendor_pickup_code", {
+            const { data: pickupResult, error: pickupError } = await supabaseClient.rpc("rider_confirm_vendor_handover", {
                 p_order_id: currentOrder.id,
                 p_code: handoverCode
             });
