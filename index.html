@@ -4522,7 +4522,7 @@ async function scanForNewOrders(initialScan = false) {
             error
         } = await supabaseClient
             .from("orders")
-            .select("id,order_number,vendor_id,rider_id,customer_name,customer_phone,delivery_address,items,total,delivery_fee,status,created_at,preparing_at,ready_at,accepted_at,arrived_vendor_at,picked_up_at,arrived_customer_at,delivered_at,cancelled_at,notes,est_prep_mins,cancel_reason,source,wa_pending,commission_rate,commission_amount,vendor_net,payment_status,payment_reference,payment_paid_at,customer_id,updated_at")
+            .select("id,order_number,vendor_id,rider_id,customer_name,customer_phone,delivery_address,items,total,delivery_fee,status,created_at,preparing_at,ready_at,accepted_at,arrived_vendor_at,picked_up_at,arrived_customer_at,delivered_at,cancelled_at,notes,est_prep_mins,cancel_reason,source,wa_pending,commission_rate,commission_amount,vendor_net,payment_status,customer_payment_method,payment_reference,payment_paid_at,customer_id,updated_at")
             .or("rider_id.eq." + currentRider.id + ",and(rider_id.is.null,status.in.(ready_for_rider,ready_for_pickup))")
             .in("status", ["ready_for_rider", "ready_for_pickup", "accepted", "rider_accepted", "arrived_at_vendor", "arrived_pickup", "picked_up", "on_the_way", "arrived_at_customer"])
             .order("created_at", {
@@ -4988,7 +4988,7 @@ async function acceptCurrentOrder() {
         if (error) throw error;
         const result = Array.isArray(data) ? data[0] : data;
         if (!result?.success) throw new Error(result?.message || "This delivery is no longer available.");
-        const { data: acceptedOrder, error: orderError } = await supabaseClient.from("orders").select("id,order_number,vendor_id,rider_id,customer_name,customer_phone,delivery_address,items,total,delivery_fee,status,created_at,preparing_at,ready_at,accepted_at,arrived_vendor_at,picked_up_at,arrived_customer_at,delivered_at,cancelled_at,notes,est_prep_mins,cancel_reason,source,wa_pending,commission_rate,commission_amount,vendor_net,payment_status,payment_reference,payment_paid_at,customer_id,updated_at").eq("id", currentOrder.id).single();
+        const { data: acceptedOrder, error: orderError } = await supabaseClient.from("orders").select("id,order_number,vendor_id,rider_id,customer_name,customer_phone,delivery_address,items,total,delivery_fee,status,created_at,preparing_at,ready_at,accepted_at,arrived_vendor_at,picked_up_at,arrived_customer_at,delivered_at,cancelled_at,notes,est_prep_mins,cancel_reason,source,wa_pending,commission_rate,commission_amount,vendor_net,payment_status,customer_payment_method,payment_reference,payment_paid_at,customer_id,updated_at").eq("id", currentOrder.id).single();
         if (orderError) throw orderError;
         currentOrder = acceptedOrder;
         showAccepted(acceptedOrder);
@@ -5215,7 +5215,7 @@ async function advanceStatus() {
             if (!pickupResult?.success) throw new Error(pickupResult?.message || "Pickup code could not be verified.");
             const { data: updated, error: refreshError } = await supabaseClient
                 .from("orders")
-                .select("id,order_number,vendor_id,rider_id,customer_name,customer_phone,delivery_address,items,total,delivery_fee,status,created_at,preparing_at,ready_at,accepted_at,arrived_vendor_at,picked_up_at,arrived_customer_at,delivered_at,cancelled_at,notes,est_prep_mins,cancel_reason,source,wa_pending,commission_rate,commission_amount,vendor_net,payment_status,payment_reference,payment_paid_at,customer_id,updated_at")
+                .select("id,order_number,vendor_id,rider_id,customer_name,customer_phone,delivery_address,items,total,delivery_fee,status,created_at,preparing_at,ready_at,accepted_at,arrived_vendor_at,picked_up_at,arrived_customer_at,delivered_at,cancelled_at,notes,est_prep_mins,cancel_reason,source,wa_pending,commission_rate,commission_amount,vendor_net,payment_status,customer_payment_method,payment_reference,payment_paid_at,customer_id,updated_at")
                 .eq("id", currentOrder.id).single();
             if (refreshError) throw refreshError;
             currentOrder = updated;
@@ -5235,16 +5235,33 @@ async function advanceStatus() {
                 throw new Error("The customer delivery code must be exactly 4 digits. Please check with the customer and try again.");
             }
         }
-        const { data, error } = await supabaseClient.rpc("update_order_status", {
-            p_order_id: currentOrder.id,
-            p_new_status: nextStatus,
-            p_verification_code: verificationCode
-        });
+        let data, error;
+        if (nextStatus === "delivered") {
+            const isCod = currentOrder.customer_payment_method === "pay_on_delivery" && currentOrder.payment_status !== "paid";
+            if (isCod && !window.confirm("Have you collected the full cash amount from the customer? Confirm only after receiving the cash.")) {
+                throw new Error("Confirm cash collection before completing this COD delivery.");
+            }
+            const response = await supabaseClient.rpc("rider_complete_delivery_with_payment", {
+                p_order_id: currentOrder.id,
+                p_verification_code: verificationCode,
+                p_cash_collected: isCod
+            });
+            data = response.data;
+            error = response.error;
+        } else {
+            const response = await supabaseClient.rpc("update_order_status", {
+                p_order_id: currentOrder.id,
+                p_new_status: nextStatus,
+                p_verification_code: verificationCode
+            });
+            data = response.data;
+            error = response.error;
+        }
         if (error) throw error;
         const result = Array.isArray(data) ? data[0] : data;
         if (!result?.success) throw new Error(result?.message || "Unable to update delivery.");
         const { data: updated, error: refreshError } = await supabaseClient.from("orders")
-            .select("id,order_number,vendor_id,rider_id,customer_name,customer_phone,delivery_address,items,total,delivery_fee,status,created_at,preparing_at,ready_at,accepted_at,arrived_vendor_at,picked_up_at,arrived_customer_at,delivered_at,cancelled_at,notes,est_prep_mins,cancel_reason,source,wa_pending,commission_rate,commission_amount,vendor_net,payment_status,payment_reference,payment_paid_at,customer_id,updated_at")
+            .select("id,order_number,vendor_id,rider_id,customer_name,customer_phone,delivery_address,items,total,delivery_fee,status,created_at,preparing_at,ready_at,accepted_at,arrived_vendor_at,picked_up_at,arrived_customer_at,delivered_at,cancelled_at,notes,est_prep_mins,cancel_reason,source,wa_pending,commission_rate,commission_amount,vendor_net,payment_status,customer_payment_method,payment_reference,payment_paid_at,customer_id,updated_at")
             .eq("id", currentOrder.id).single();
         if (refreshError) throw refreshError;
         currentOrder = updated;
@@ -5269,7 +5286,7 @@ setInterval(async () => {
     try {
         const { data, error } = await supabaseClient
             .from("orders")
-            .select("id,order_number,vendor_id,rider_id,customer_name,customer_phone,delivery_address,items,total,delivery_fee,status,created_at,preparing_at,ready_at,accepted_at,arrived_vendor_at,picked_up_at,arrived_customer_at,delivered_at,cancelled_at,notes,est_prep_mins,cancel_reason,source,wa_pending,commission_rate,commission_amount,vendor_net,payment_status,payment_reference,payment_paid_at,customer_id,updated_at")
+            .select("id,order_number,vendor_id,rider_id,customer_name,customer_phone,delivery_address,items,total,delivery_fee,status,created_at,preparing_at,ready_at,accepted_at,arrived_vendor_at,picked_up_at,arrived_customer_at,delivered_at,cancelled_at,notes,est_prep_mins,cancel_reason,source,wa_pending,commission_rate,commission_amount,vendor_net,payment_status,customer_payment_method,payment_reference,payment_paid_at,customer_id,updated_at")
             .eq("id", currentOrder.id)
             .eq("rider_id", currentRider.id)
             .maybeSingle();
@@ -5404,7 +5421,7 @@ async function refreshStats() {
     try {
         const { data, error } = await supabaseClient
             .from("orders")
-            .select("id,order_number,vendor_id,rider_id,customer_name,customer_phone,delivery_address,items,total,delivery_fee,status,created_at,preparing_at,ready_at,accepted_at,arrived_vendor_at,picked_up_at,arrived_customer_at,delivered_at,cancelled_at,notes,est_prep_mins,cancel_reason,source,wa_pending,commission_rate,commission_amount,vendor_net,payment_status,payment_reference,payment_paid_at,customer_id,updated_at")
+            .select("id,order_number,vendor_id,rider_id,customer_name,customer_phone,delivery_address,items,total,delivery_fee,status,created_at,preparing_at,ready_at,accepted_at,arrived_vendor_at,picked_up_at,arrived_customer_at,delivered_at,cancelled_at,notes,est_prep_mins,cancel_reason,source,wa_pending,commission_rate,commission_amount,vendor_net,payment_status,customer_payment_method,payment_reference,payment_paid_at,customer_id,updated_at")
             .eq("rider_id", currentRider.id);
 
         if (error) throw error;
@@ -5494,7 +5511,7 @@ async function loadCompletedOrders() {
     try {
         const { data, error } = await supabaseClient
             .from("orders")
-            .select("id,order_number,vendor_id,rider_id,customer_name,customer_phone,delivery_address,items,total,delivery_fee,status,created_at,preparing_at,ready_at,accepted_at,arrived_vendor_at,picked_up_at,arrived_customer_at,delivered_at,cancelled_at,notes,est_prep_mins,cancel_reason,source,wa_pending,commission_rate,commission_amount,vendor_net,payment_status,payment_reference,payment_paid_at,customer_id,updated_at")
+            .select("id,order_number,vendor_id,rider_id,customer_name,customer_phone,delivery_address,items,total,delivery_fee,status,created_at,preparing_at,ready_at,accepted_at,arrived_vendor_at,picked_up_at,arrived_customer_at,delivered_at,cancelled_at,notes,est_prep_mins,cancel_reason,source,wa_pending,commission_rate,commission_amount,vendor_net,payment_status,customer_payment_method,payment_reference,payment_paid_at,customer_id,updated_at")
             .eq("rider_id", currentRider.id)
             .eq("status", "delivered")
             .order("delivered_at", { ascending: false })
